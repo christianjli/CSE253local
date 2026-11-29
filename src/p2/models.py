@@ -11,9 +11,10 @@ from typing import Any, Optional
 
 import torch
 import torch.nn as nn
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 from .config import P2Config
+
 
 YES_CANDIDATES = ["Yes", "yes", "YES", " Yes", " yes", " YES"]
 NO_CANDIDATES = ["No", "no", "NO", " No", " no", " NO"]
@@ -63,12 +64,37 @@ def load_tokenizer(model_name: str, revision: Optional[str] = None):
 
 
 def load_model(cfg: P2Config):
-    kw: dict[str, Any] = dict(
-        torch_dtype=getattr(torch, cfg.dtype), device_map="auto", revision=cfg.revision
-    )
+    use_4bit = bool(getattr(cfg, "load_4bit", False))
     mm = build_max_memory(cfg)
-    if mm:
-        kw["max_memory"] = mm
+
+    if use_4bit:
+        compute_dtype = (
+            torch.float16
+            if cfg.dtype == "float16" or not torch.cuda.is_bf16_supported()
+            else getattr(torch, cfg.dtype)
+        )
+        bnb_cfg = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=compute_dtype,
+        )
+        kw: dict[str, Any] = dict(
+            quantization_config=bnb_cfg,
+            device_map="auto",
+            revision=cfg.revision,
+        )
+        if mm:
+            kw["max_memory"] = mm
+    else:
+        kw = dict(
+            torch_dtype=getattr(torch, cfg.dtype),
+            device_map="auto",
+            revision=cfg.revision,
+        )
+        if mm:
+            kw["max_memory"] = mm
+
     model = AutoModelForCausalLM.from_pretrained(cfg.model_name, **kw)
     model.eval()
     return model

@@ -65,6 +65,7 @@ class P2Config:
     llm_bias_root: str = ""
     work_dir: str = "/kaggle/working"
     # model
+    load_4bit: bool = False
     model_name: str = "google/gemma-3-12b-it"
     revision: Optional[str] = None
     dtype: str = "bfloat16"
