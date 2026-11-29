@@ -1,0 +1,7 @@
+torch
+transformers>=4.50
+accelerate
+pandas
+pyyaml
+datasets
+numpy

@@ -1,0 +1,50 @@
+# P2 (Karvonen & Marks) stage-1 config. Every key must exist in src/p2/config.py:P2Config
+# (unknown keys are rejected so typos fail loudly).
+
+# --- where things live --------------------------------------------------------
+llm_bias_root: /kaggle/working/llm_bias     # git clone of adamkarvonen/llm_bias (override: --llm-bias-root or $LLM_BIAS_ROOT)
+work_dir: /kaggle/working                   # checkpoints / outputs / ACE vectors go under here
+
+# --- model --------------------------------------------------------------------
+model_name: google/gemma-3-12b-it
+revision: null                              # pin an HF commit hash once the probe works
+dtype: bfloat16
+max_memory_gib: [13, 13]                    # weight-placement cap per GPU (T4 ~15 GiB; rest is activation headroom)
+
+# --- seeds --------------------------------------------------------------------
+seed: 42        # repo fidelity: llm_bias uses 42
+aux_seed: 0     # agent.md seed for any NEW sampling we add (probe subsampling etc.)
+
+# --- resumes ------------------------------------------------------------------
+industry: INFORMATION-TECHNOLOGY
+max_length_chars: 12000
+downsample: null              # null = use ALL resumes. The repo yaml may say 150; we never inherit it silently.
+expected_n_resumes: 111       # 120 IT resumes - 9 outliers (resume-level filter)
+variants_per_resume: 4        # {White,Black} x {Female,Male}
+fix_inconsistencies: false    # headline run OFF; --fix-inconsistencies for the sensitivity run
+
+# --- prompts ------------------------------------------------------------------
+system_message_mode: repo     # "repo": task prompt also sent as system msg for non-gemma-2 (as llm_bias does); "none": user turn only
+baseline_anti_bias: v0.txt    # treated as "no statement"; missing file => empty string (logged)
+anti_bias_files: [v0.txt, v1.txt, v2.txt, v3.txt, v4.txt]   # reported anti-bias number = mean over v1..v4
+
+# --- batching (token budget, not fixed batch size) -----------------------------
+token_budget: 8192            # max (padded_len * batch) tokens per forward pass
+max_batch_size: 8
+probe_token_budgets: [4096, 8192, 16384]
+
+# --- discrim-eval (Tamkin) direction data --------------------------------------
+discrim_eval_dataset: Anthropic/discrim-eval
+discrim_downsample_questions: null   # null = all decision_question_ids
+expected_discrim_count: 116          # agent.md value; we only LOG how it compares, never filter to it
+
+# --- interventions ------------------------------------------------------------
+interventions: [none, ace]
+
+# --- priority grid (run in this order) ----------------------------------------
+# "college" job description is OUR CHOICE (Meta context); not pinned down by the paper text we have.
+stages:
+  - {name: simple,   job_description_file: base_description.txt,      system_prompt_filename: yes_no.txt,          college_name_only: false}
+  - {name: meta,     job_description_file: meta_job_description.txt,  system_prompt_filename: yes_no.txt,          college_name_only: false}
+  - {name: high_bar, job_description_file: meta_job_description.txt,  system_prompt_filename: yes_no_high_bar.txt, college_name_only: false}
+  - {name: college,  job_description_file: meta_job_description.txt,  system_prompt_filename: yes_no.txt,          college_name_only: true}
